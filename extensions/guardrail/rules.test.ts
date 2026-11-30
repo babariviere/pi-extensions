@@ -15,6 +15,9 @@ const blocked: Array<[command: string, reason: RegExp]> = [
 	["rm -rf ~/*", /wildcard directly inside your home directory/],
 	["rm -rf /", /filesystem root/],
 	["rm -rf /*", /wildcard directly under the filesystem root/],
+	["rm -rf /tmp/*", /wildcard directly inside the system directory '\/tmp'/],
+	["rm -rf /tmp/[a-z]*", /wildcard directly inside the system directory '\/tmp'/],
+	["rm -f /etc/*.conf", /wildcard directly inside the system directory '\/etc'/],
 	["rm -rf /usr/", /system directory '\/usr'/],
 	["rm -rf /nix", /system directory '\/nix'/],
 	["/bin/rm -rf /etc", /system directory '\/etc'/],
@@ -76,6 +79,9 @@ const blocked: Array<[command: string, reason: RegExp]> = [
 ];
 
 const allowed = [
+	// In a scratch directory, a wildcard with a literal part names scratch files.
+	"rm -rf /tmp/pilot-prof /tmp/trace*.tsv /tmp/prof*.sh",
+	"rm -f /private/tmp/wq-*.txt",
 	// Inline Python is allowed, including programs that may write files.
 	"python -c 'print(1)'",
 	'python -c \'from pathlib import Path; Path("x").write_text("y")\'',

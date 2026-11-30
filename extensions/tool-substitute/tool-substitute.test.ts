@@ -4,7 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { ExtensionAPI, ToolInfo } from "@earendil-works/pi-coding-agent";
-import toolSubstitute, { buildToolSubstituteSection, findGitWrites, findJjRoot, gitSubcommand } from "./index.ts";
+import toolSubstitute, {
+	buildToolSubstituteSection,
+	convertGitCommands,
+	findGitWrites,
+	findJjRoot,
+	gitSubcommand,
+} from "./index.ts";
 
 const BASE = "/repo";
 
@@ -125,4 +131,35 @@ test("before_agent_start writes search guidance to a named mutable prompt sectio
 	assert.equal(event.systemPromptOptions.sections.preamble, "Base");
 	assert.match(event.systemPromptOptions.sections.tool_substitute, /`find`/);
 	assert.match(event.systemPromptOptions.sections.tool_substitute, /Version control/);
+});
+
+test("quoted text and heredocs that write a file are data, not commands", () => {
+	assert.deepEqual(writes("sed -i 's#git add a#x#' f"), []);
+	assert.deepEqual(writes('echo "git commit -m x"'), []);
+	assert.deepEqual(writes("cat > s.sh <<'EOF'\ngit commit -m x\nEOF\ngit status"), []);
+	assert.deepEqual(writes("cat > s.sh <<EOF\ngit add .\nEOF\ngit commit"), ["commit@/repo"]);
+});
+
+test("a heredoc fed to a shell is checked, in the directory it runs in", () => {
+	assert.deepEqual(writes("cd /other && bash <<'EOF'\ngit reset --hard\nEOF"), ["reset@/other"]);
+});
+
+test("a subshell keeps its cd to itself", () => {
+	assert.deepEqual(writes("(cd /other && git add .) && git commit"), ["add@/other", "commit@/repo"]);
+	assert.deepEqual(writes("cd /tmp/x && (cd src && echo a > a && git add a)"), ["add@/tmp/x/src"]);
+});
+
+test("git clone, init, fetch and push become jj git only where they run inside a jj repo", () => {
+	const jj = (dir: string) => dir.startsWith("/repo");
+	assert.equal(convertGitCommands("git clone url", "/repo", jj), "jj git clone url");
+	assert.equal(convertGitCommands("ls && jj git fetch", "/repo", jj), "ls && jj git fetch");
+	assert.equal(convertGitCommands("bash -c 'git push'", "/repo", jj), "bash -c 'jj git push'");
+	assert.equal(convertGitCommands("cd /tmp/x && jj git init -q src", "/repo", jj), "cd /tmp/x && jj git init -q src");
+	assert.equal(convertGitCommands("git -C /tmp/x init", "/repo", jj), "git -C /tmp/x init");
+	assert.equal(
+		convertGitCommands("cat > s.sh <<'EOF'\ngit init\nEOF", "/repo", jj),
+		"cat > s.sh <<'EOF'\ngit init\nEOF",
+	);
+	assert.equal(convertGitCommands("echo 'git push'", "/repo", jj), "echo 'git push'");
+	assert.equal(convertGitCommands("/usr/bin/git push", "/repo", jj), "/usr/bin/git push");
 });

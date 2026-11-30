@@ -57,7 +57,8 @@ configuration required.
 target checks to root-search blocking. It protects home directories (including
 other users beneath `/Users` and `/home`), root, top-level system directories,
 repository metadata, broad wildcards and unsafe variable targets. Scoped build
-cleanup and manual edits still pass. Bash, exec, jobs start and nested Code Mode
+cleanup and manual edits still pass, and so does a wildcard with a literal part
+in a scratch directory, such as `/tmp/trace-*.tsv`. Bash, exec, jobs start and nested Code Mode
 calls use the same policy. This entry has no disable command.
 
 Embedding hosts can load `@babariviere/pi-extensions/root-search` to block only

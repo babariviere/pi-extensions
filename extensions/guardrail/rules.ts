@@ -77,6 +77,14 @@ function isSafeVar(name: string): boolean {
 
 const GLOB_CHARS = /[*?[\]]/;
 
+/** Scratch directories: a wildcard there with a literal part, such as `/tmp/trace-*.tsv`, names scratch files, not the whole directory. */
+const TEMP_DIRS = new Set(["/tmp", "/private/tmp", "/var/tmp", "/private/var/tmp"]);
+
+/** Whether a wildcard name has a literal part beside its wildcards: `trace-*.tsv` has, `*` and `[a-z]*` have none. */
+function hasLiteralPart(name: string): boolean {
+	return /[^*?]/.test(name.replace(/\[[^\]]*\]/g, ""));
+}
+
 /** Shell keywords that precede a command without changing what it is. */
 const KEYWORDS = new Set(["then", "do", "else", "elif", "!"]);
 
@@ -462,6 +470,8 @@ function classifyTarget(target: string, ctx: GuardrailContext): string | null {
 		const parent = slash <= 0 ? "/" : expanded.slice(0, slash);
 		if (parent === "/") return "a wildcard directly under the filesystem root";
 		if (parent === ctx.home) return "a wildcard directly inside your home directory";
+		const name = expanded.slice(slash + 1).split("/")[0];
+		if (TEMP_DIRS.has(parent) && hasLiteralPart(name)) return null;
 		if (SYSTEM_DIRS.has(parent)) return `a wildcard directly inside the system directory '${parent}'`;
 		return null;
 	}
