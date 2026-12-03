@@ -27,6 +27,7 @@ import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite
 import { SandboxSession } from "../sandbox/index.ts";
 import { SandboxController, type SandboxSource } from "../sandbox/controller.ts";
 import type { SandboxPolicy } from "../sandbox/policy.ts";
+import { usageCacheDir } from "../usage/source.ts";
 import { SANDBOX_MODE_FLAG } from "./constants.ts";
 import { builtinAgent } from "./discovery.ts";
 import { NativeAdapter, type NativeAdapterOptions } from "./native-adapter.ts";
@@ -655,6 +656,59 @@ test("Models facade resolves native request-time credentials and request hooks, 
 		await adapter.models.complete(model, { messages: [] });
 		assert.deepEqual(seen, ["first-secret", "rotated-secret"]);
 		assert.doesNotMatch(JSON.stringify(adapter.extension), /first-secret|rotated-secret/);
+	});
+});
+
+test("standalone Claude OAuth requests wait for quota reset and can be stopped", { timeout: 10_000 }, async (t) => {
+	const policy = process.env.PILOT_SUBSCRIPTION_POLICY;
+	delete process.env.PILOT_SUBSCRIPTION_POLICY;
+	t.after(() => {
+		if (policy !== undefined) process.env.PILOT_SUBSCRIPTION_POLICY = policy;
+	});
+
+	await fixture(async ({ directory, options, open }) => {
+		const claude = fauxProvider({ provider: "anthropic" });
+		const model = claude.getModel();
+		const runtime = options.sessionOptions!.modelRuntime!;
+		runtime.registerNativeProvider(claude.provider);
+		let oauth = false;
+		t.mock.method(runtime, "isUsingOAuth", () => oauth);
+		const adapter = await open(undefined, { sessionOptions: { modelRuntime: runtime, model } });
+		claude.setResponses([fauxAssistantMessage("key"), fauxAssistantMessage("after reset")]);
+
+		t.mock.timers.enable({ apis: ["Date", "setTimeout"] });
+		const cacheDir = join(usageCacheDir(directory), "anthropic");
+		await mkdir(cacheDir, { recursive: true });
+		await writeFile(
+			join(cacheDir, "cache.json"),
+			JSON.stringify({
+				fetchedAt: Date.now(),
+				snapshot: {
+					provider: "anthropic",
+					windows: [{ label: "Week", usedPercent: 100, resetsAt: new Date(Date.now() + 500).toISOString() }],
+				},
+			}),
+		);
+
+		const request = (signal: AbortSignal) => adapter.models.completeSimple(model, { messages: [] }, { signal });
+		assert.equal((await request(new AbortController().signal)).stopReason, "stop");
+		assert.equal(claude.state.callCount, 1, "API keys do not wait");
+
+		oauth = true;
+		const cancel = new AbortController();
+		const stopped = request(cancel.signal);
+		await new Promise<void>((resolve) => setImmediate(resolve));
+		assert.equal(claude.state.callCount, 1, "no provider call during the wait");
+		cancel.abort();
+		assert.equal((await stopped).stopReason, "aborted");
+		assert.equal(claude.state.callCount, 1, "stop does not send the pending request");
+
+		const waiting = request(new AbortController().signal);
+		await new Promise<void>((resolve) => setImmediate(resolve));
+		assert.equal(claude.state.callCount, 1);
+		t.mock.timers.tick(500);
+		assert.equal((await waiting).stopReason, "stop");
+		assert.equal(claude.state.callCount, 2);
 	});
 });
 

@@ -46,6 +46,9 @@ import {
 	type JsonObject,
 } from "@earendil-works/pi-durable";
 import { agentSandboxFloor } from "../sandbox/agent-floor.ts";
+import { waitForClaudeUsage } from "../usage/claude-limit.ts";
+import { isUsageSnapshotEvent } from "../usage/protocol.ts";
+import { readCache } from "../usage/source.ts";
 import { assertSupportedWorker, type RunContext, type RunRequest } from "./run.ts";
 import { EmbeddedResourceLoader } from "../../embedding/resource-loader.mjs";
 import { PILOT_EXTENSION_NAMES } from "../../embedding/profile.mjs";
@@ -149,6 +152,7 @@ export class NativeAdapter {
 	private constructor(
 		readonly session: AgentSession,
 		private readonly request: RunRequest,
+		private readonly agentDir: string,
 	) {
 		// Bind every ordinary Models operation to its native runtime. In particular, getAuth and
 		// stream never snapshot credentials. No second credential store or auth-resolution layer.
@@ -282,7 +286,7 @@ export class NativeAdapter {
 			resourceLoader: loader,
 			sessionManager: SessionManager.inMemory(cwd),
 		});
-		const adapter = new NativeAdapter(session, request);
+		const adapter = new NativeAdapter(session, request, agentDir);
 		adapter.#renderPrompt = () => renderPrompt?.() ?? session.systemPrompt;
 		const noGeneration = async (): Promise<never> => {
 			throw new Error("Only durable Harness may run the worker model loop");
@@ -655,6 +659,14 @@ export class NativeAdapter {
 		void (async () => {
 			try {
 				await this.#subscriptionGate.wait(model.provider, signal);
+				await waitForClaudeUsage(
+					{ model, signal, modelRegistry: this.session.extensionRunner.getModelRegistry() },
+					() => {
+						const entry = readCache("anthropic", this.agentDir);
+						return isUsageSnapshotEvent(entry) ? entry.snapshot : undefined;
+					},
+				);
+				signal?.throwIfAborted();
 				if (this.#harness)
 					await this.sync(signal ? withAbortSignal(signal, BACKGROUND_CONTEXT) : BACKGROUND_CONTEXT);
 				this.assertOpen();

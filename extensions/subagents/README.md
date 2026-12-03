@@ -87,6 +87,10 @@ Read `~/.pi/agent/subagents.json` (or Pi's configured agent directory), then mer
   No persona overrides exist.
 - Selection may use any available provider. The model must be in the available
   catalog and match `enabledModels` when configured. There is no price limit.
+- Standalone workers using Claude OAuth hold new model requests when the shared
+  usage cache shows the 5h or weekly window is full. They resume at reset or when
+  the cache reports room. Use `stop` to cancel the wait. The active work timeout
+  still applies. Without a usage snapshot, requests proceed normally.
 - `waitMs` and `backend` are retired. Invalid JSON fails explicitly; invalid
   supported field values fall back to defaults. No user settings change automatically.
 

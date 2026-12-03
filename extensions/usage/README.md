@@ -44,6 +44,10 @@ if the latest usage snapshot reports 100% or more on either the 5h or weekly
 window. The pending request continues at reset or when polling reports room
 again. Press Esc to cancel the wait. Requests already sent are not interrupted.
 
+Standalone subagents use the same rule and read the shared usage cache.
+Use `subagent` with `action: "stop"` to cancel a worker's wait. The worker's
+active work timeout still applies.
+
 This guard does not apply to API keys, routed models, or Codex. With no usage
 snapshot, Pi proceeds normally. Hosts that set `PILOT_SUBSCRIPTION_POLICY`
 keep control of their own pauses.
