@@ -9,6 +9,13 @@ const hostEntry = pathToFileURL(join(hostDirectory, "dist", "index.js"));
 const require = createRequire(join(hostDirectory, "package.json"));
 const { createJiti } = require("jiti");
 const resolver = createJiti(hostEntry.href, { fsCache: false });
+// Prepare private jj settings in the child, before the SDK reads XDG_CONFIG_HOME.
+if (process.env.PI_SUBAGENT_CONFIG_HOME) {
+	const { prepareConfigHome } = await resolver.import(fileURLToPath(new URL("./config-home.ts", import.meta.url)));
+	const prepared = await prepareConfigHome(process.env.PI_SUBAGENT_CONFIG_HOME);
+	if (prepared.path) process.env.XDG_CONFIG_HOME = prepared.path;
+	delete process.env.PI_SUBAGENT_CONFIG_HOME;
+}
 // Mirror Pi's host-provided peer modules without installing them into the extension.
 // Virtual modules match exact specifiers, unlike prefix aliases that break subpaths.
 const virtualModules = {

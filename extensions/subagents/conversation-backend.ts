@@ -5,9 +5,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 import { getPackageDir } from "@earendil-works/pi-coding-agent";
-import { prepareConfigHome } from "./config-home.ts";
 import { SANDBOX_MODE_FLAG } from "./constants.ts";
-import { assertSupportedWorker, withChildConfigHome } from "./run.ts";
+import { assertSupportedWorker } from "./run.ts";
 import { signalProcessTree } from "./process-tree.ts";
 import type { WorkerAnswer, WorkerCommand, WorkerPacket, WorkerSpec, WorkerStatus } from "./worker-protocol.ts";
 
@@ -46,7 +45,6 @@ export function openConversationWorker(
 	const signal = deps.signalProcessTree ?? signalProcessTree;
 	mkdirSync(spec.directory, { recursive: true, mode: 0o700 });
 	assertSupportedWorker(spec.request, spec.context);
-	const configHome = prepareConfigHome(join(spec.directory, "config-home")).path;
 	const args = [fileURLToPath(new URL("./worker-bootstrap.mjs", import.meta.url))];
 	if (spec.request.agent.config.sandbox) args.push(`--${SANDBOX_MODE_FLAG}`, spec.request.agent.config.sandbox);
 	const child = (deps.spawn ?? spawn)(process.execPath, args, {
@@ -54,7 +52,8 @@ export function openConversationWorker(
 		detached: true,
 		stdio: ["ignore", "ignore", "pipe", "ipc"],
 		env: {
-			...withChildConfigHome(configHome, process.env),
+			...process.env,
+			PI_SUBAGENT_CONFIG_HOME: join(spec.directory, "config-home"),
 			PI_CODE_MODE_SUBAGENT: "1",
 			PI_SUBAGENT_HOST_PACKAGE_DIR: getPackageDir(),
 		},

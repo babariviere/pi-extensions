@@ -49,6 +49,10 @@ project; `cwd` does not provide additional sandbox exemptions.
 
 Recovery storage stays beside the parent session, not in the selected working directory.
 
+The worker prepares its private jj configuration during startup. It copies user
+settings and records for its starting repository and workspace. It does not scan
+or copy other repositories' records, or block the parent UI while copying.
+
 Unread completed answers are delivered automatically to the parent as follow-ups
 when it is idle. Named status acknowledges the exact `lastAnswer` it returns, so
 that answer will not also produce a pending notification. The answer stays

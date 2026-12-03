@@ -21,10 +21,6 @@ export interface RunContext {
 	projectTrusted?: boolean;
 	signal?: AbortSignal;
 }
-export function withChildConfigHome(configHome: string | undefined, base: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-	return configHome ? { ...base, XDG_CONFIG_HOME: configHome } : base;
-}
-
 export function isLegacyNightWorker(request: RunRequest, context: RunContext): boolean {
 	return request.night === true || context.nightRun !== undefined;
 }
